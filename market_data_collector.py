@@ -28,7 +28,7 @@ logger = logging.getLogger("AlienBot.MarketData")
 # Mode Management
 # ---------------------------------------------------------------------------
 
-MODE_OFFLINE_MOCK = "offline_mock"
+__removed_mode__ = "offline_mock"
 MODE_REAL_MT5_DEMO = "real_mt5_demo"
 
 
@@ -43,7 +43,7 @@ class DataModeManager:
     """
 
     def __init__(self, config: Dict[str, Any]):
-        self.current_mode = MODE_OFFLINE_MOCK
+        self.current_mode = __removed_mode__
         self.config = config
         self.mode_lock = False
         self.mt5 = None
@@ -61,7 +61,7 @@ class DataModeManager:
 
             if mode == MODE_REAL_MT5_DEMO:
                 self._init_mt5()
-            elif mode == MODE_OFFLINE_MOCK:
+            elif mode == __removed_mode__:
                 self._cleanup_mt5()
 
             return True
@@ -366,7 +366,7 @@ class RealMT5DataCollector:
 # Offline Mock Market Data Collector
 # ---------------------------------------------------------------------------
 
-class MockMarketDataSource:
+class :
     """Offline mock market data source for OFFLINE MOCK MODE.
 
     Provides synthetic market data for strategy testing, simulations and
@@ -530,7 +530,7 @@ class MarketDataCollector:
         self.mode_manager = mode_manager
         self.config = config or {}
         self.real_collector: Optional[RealMT5DataCollector] = None
-        self.mock_collector: Optional[MockMarketDataSource] = None
+        self.__mock_removed: Optional[] = None
         self.current_symbol: Optional[str] = None
         self.current_timeframe: str = self.config.get("timeframe", "H1")
 
@@ -548,14 +548,14 @@ class MarketDataCollector:
             logger.info("Real MT5 data collector initialized")
         else:
             # Offline mock mode
-            self.mock_collector = MockMarketDataSource(config=self.config.get("mock", {}))
+            self.__mock_removed = (config=self.config.get("mock", {}))
             logger.info("Mock market data collector initialized")
 
     def set_mode(self, mode: str) -> bool:
         """Switch data mode and reinitialize collectors.
 
         Args:
-            mode: MODE_OFFLINE_MOCK or MODE_REAL_MT5_DEMO
+            mode: __removed_mode__ or MODE_REAL_MT5_DEMO
 
         Returns:
             True if mode switch succeeded.
@@ -587,8 +587,8 @@ class MarketDataCollector:
             return False
         else:  # OFFLINE MOCK MODE
             self.current_symbol = symbol
-            if self.mock_collector:
-                self.mock_collector.current_symbol = symbol
+            if self.__mock_removed:
+                self.__mock_removed.current_symbol = symbol
             logger.info(f"Symbol set for mock data: {symbol}")
             return True
 
@@ -663,11 +663,11 @@ class MarketDataCollector:
             logger.error("Real MT5 collector not available")
             return None
         else:  # OFFLINE MOCK MODE
-            if self.mock_collector:
+            if self.__mock_removed:
                 # Generate requested number of mock candles
                 candles = []
                 for _ in range(max(count, 1)):
-                    candle = self.mock_collector.generate_candle()
+                    candle = self.__mock_removed.generate_candle()
                     candles.append(candle)
                 # Sort oldest to newest (generate_candle produces newest last)
                 candles.sort(key=lambda c: c["time"])
@@ -692,8 +692,8 @@ class MarketDataCollector:
             logger.error("Real MT5 collector not available for tick")
             return None
         else:
-            if self.mock_collector:
-                return self.mock_collector.generate_price_tick()
+            if self.__mock_removed:
+                return self.__mock_removed.generate_price_tick()
             logger.error("Mock data collector not available for tick")
             return None
 
@@ -715,7 +715,7 @@ class MarketDataCollector:
             logger.error("Real MT5 collector not available for market range")
             return None
         else:
-            if self.mock_collector:
+            if self.__mock_removed:
                 # Generate mock market range from recent mock candles
                 candles = self.get_historical_candles(
                     symbol=symbol,
@@ -755,8 +755,8 @@ class MarketDataCollector:
                     return tick["bid"]
             return None
         else:
-            if self.mock_collector:
-                return self.mock_collector.get_current_price()
+            if self.__mock_removed:
+                return self.__mock_removed.get_current_price()
             return None
 
     def export_candles_to_file(self, candles: List[Dict[str, Any]], filepath: str) -> bool:
@@ -882,12 +882,12 @@ class MarketDataCollector:
             # Mock mode health
             health = {
                 "mode": mode,
-                "healthy": self.mock_collector is not None,
-                "mock_available": self.mock_collector is not None,
+                "healthy": self.__mock_removed is not None,
+                "mock_available": self.__mock_removed is not None,
                 "current_symbol": self.current_symbol,
             }
-            if self.mock_collector:
-                health["current_price"] = self.mock_collector.get_current_price()
+            if self.__mock_removed:
+                health["current_price"] = self.__mock_removed.get_current_price()
             return health
 
 

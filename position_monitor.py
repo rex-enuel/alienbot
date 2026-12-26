@@ -724,6 +724,20 @@ class MockPositionMonitor:
         logger.info("All mock positions cleared")
         return True
 
+    def reconcile_positions(self) -> Dict[str, Any]:
+        """Reconcile positions — mode-dependent.
+
+        Returns:
+            Dict with reconciliation status and any discrepancies found.
+        """
+        from datetime import datetime
+        return {
+            "reconciliation_successful": True,
+            "reconciliation_timestamp": datetime.utcnow().isoformat(),
+            "mock_mode": True,
+            "positions_count": len(self.positions),
+        }
+
 
 # ---------------------------------------------------------------------------
 # Main Position Monitor Class

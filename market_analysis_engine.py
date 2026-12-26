@@ -603,26 +603,25 @@ class PullbackDetector:
             # In a bullish trend, pullback is a retrace downward
             # Check if price has retraced into an FVG or OB zone
 
-            # Check FVG
-            fvg_result = self.fvg.is_fresh(5)  # Check freshness
-            if fvg_result and fvg_result.get("fvg_detected"):
+            # Check FVG - use identify method to get FVG data
+            fvg_result = self.fvg.identify_bullish_fvg()
+            if fvg_result.get("fvg_detected"):
                 fvg_price = fvg_result.get("price")
-                if fvg_price is not None:
-                    # Calculate retrace percentage from swing low to current price
-                    # against the swing high (simplified)
-                    swing_low_idx = self.structure.identify_swing_low()
-                    if swing_low_idx is not None:
-                        swing_low = self.structure.price_history[swing_low_idx]
-                        if current_price <= fvg_price and current_price >= swing_low:
-                            # Price is in the FVG zone
-                            total_move = fvg_price - swing_low if fvg_price > swing_low else 1
-                            retrace = ((swing_low - current_price) / total_move * 100) if total_move > 0 else 0
-                            result["pullback_detected"] = (
-                                retrace <= self.retrace_threshold
-                            )
-                            result["zone"] = "fvg"
-                            result["retrace_pct"] = retrace
-                            result["zone_type"] = "fvg"
+                # Check freshness (max 20 candles old)
+                if fvg_result.get("age", 0) <= 20:
+                    if fvg_price is not None:
+                        swing_low_idx = self.structure.identify_swing_low()
+                        if swing_low_idx is not None:
+                            swing_low = self.structure.price_history[swing_low_idx]
+                            if current_price <= fvg_price and current_price >= swing_low:
+                                total_move = fvg_price - swing_low if fvg_price > swing_low else 1
+                                retrace = ((swing_low - current_price) / total_move * 100) if total_move > 0 else 0
+                                result["pullback_detected"] = (
+                                    retrace <= self.retrace_threshold
+                                )
+                                result["zone"] = "fvg"
+                                result["retrace_pct"] = retrace
+                                result["zone_type"] = "fvg"
 
             # Check OB
             if not result["pullback_detected"]:
@@ -642,22 +641,24 @@ class PullbackDetector:
         elif trend == "bearish":
             # In a bearish trend, pullback is a retrace upward
             # Symmetrical logic to bullish pullback
-            fvg_result = self.fvg.is_fresh(5)
-            if fvg_result and fvg_result.get("fvg_detected"):
+            fvg_result = self.fvg.identify_bearish_fvg()
+            if fvg_result.get("fvg_detected"):
                 fvg_price = fvg_result.get("price")
-                if fvg_price is not None:
-                    swing_high_idx = self.structure.identify_swing_high()
-                    if swing_high_idx is not None:
-                        swing_high = self.structure.price_history[swing_high_idx]
-                        if current_price >= fvg_price and current_price <= swing_high:
-                            total_move = swing_high - fvg_price if swing_high > fvg_price else 1
-                            retrace = ((current_price - fvg_price) / total_move * 100) if total_move > 0 else 0
-                            result["pullback_detected"] = (
-                                retrace <= self.retrace_threshold
-                            )
-                            result["zone"] = "fvg"
-                            result["retrace_pct"] = retrace
-                            result["zone_type"] = "fvg"
+                # Check freshness (max 20 candles old)
+                if fvg_result.get("age", 0) <= 20:
+                    if fvg_price is not None:
+                        swing_high_idx = self.structure.identify_swing_high()
+                        if swing_high_idx is not None:
+                            swing_high = self.structure.price_history[swing_high_idx]
+                            if current_price >= fvg_price and current_price <= swing_high:
+                                total_move = swing_high - fvg_price if swing_high > fvg_price else 1
+                                retrace = ((current_price - fvg_price) / total_move * 100) if total_move > 0 else 0
+                                result["pullback_detected"] = (
+                                    retrace <= self.retrace_threshold
+                                )
+                                result["zone"] = "fvg"
+                                result["retrace_pct"] = retrace
+                                result["zone_type"] = "fvg"
 
             if not result["pullback_detected"]:
                 ob_result = self.ob.identify_bearish_ob()
@@ -999,18 +1000,16 @@ class MarketAnalysisEngine:
         bullish_fvg = self.fvg.identify_bullish_fvg()
         bearish_fvg = self.fvg.identify_bearish_fvg()
 
-        # 7. Pullback detection
-        # Determine trend direction
-        trend = "bullish" if swing_high is not None and swing_low is not None else "neutral"
-
-        # Simple trend determination
+        # Determine trend direction from recent price action
+        trend = "neutral"
         if len(self.price_history) >= 10:
             recent_prices = self.price_history[-10:]
             if recent_prices[-1] > recent_prices[0]:
                 trend = "bullish"
             elif recent_prices[-1] < recent_prices[0]:
                 trend = "bearish"
-
+        
+        # Pullback detection result
         pullback_result = self.pullback.detect_pullback(price, trend)
 
         # 8. Entry validation
@@ -1078,7 +1077,7 @@ class MarketAnalysisEngine:
             pullback_result = self.pullback.detect_pullback(current_price, trend)
             pullback_valid = pullback_result.get("pullback_detected", False)
 
-        # Check for FVG or OB confluence
+        # Check for FVG or OB confluence (REQUIRED for valid entry)
         fvg_or_ob = False
         if self.fvg:
             fvg_result = self.fvg.identify_bullish_fvg() if signal_type == "buy" else self.fvg.identify_bearish_fvg()
@@ -1087,7 +1086,8 @@ class MarketAnalysisEngine:
             ob_result = self.ob.identify_bullish_ob() if signal_type == "buy" else self.ob.identify_bearish_ob()
             fvg_or_ob = fvg_or_ob or ob_result.get("ob_detected", False)
 
-        valid = bos_valid and pullback_valid and (fvg_or_ob or True)  # Simplified
+        # Entry valid only if: BOS triggered AND pullback detected AND FVG/OB confluence present
+        valid = bos_valid and pullback_valid and fvg_or_ob
 
         return {
             "valid": valid,
@@ -1095,6 +1095,7 @@ class MarketAnalysisEngine:
             "pullback_valid": pullback_valid,
             "fvg_or_ob_confluence": fvg_or_ob,
             "signal_type": signal_type,
+            "reason": "valid" if valid else "conditions_not_met",
         }
 
     def get_trading_signal(self, market_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -1201,34 +1202,25 @@ class MarketAnalysisEngine:
 
         Based on confluence of strategy conditions.
         """
-        conditions = analysis["entry_validation"]["conditions"]
-
+        ev = analysis.get("entry_validation", {})
+        
         # Score based on satisfied conditions
         score = 0.0
         total = 0
-
+        
         # BOS
         total += 1
-        if analysis["bos"]["bullish"].get("bullish_bos", False) or analysis["bos"]["bearish"].get("bearish_bos", False):
+        if ev.get("bos_valid", False):
             score += 1
-
+        
         # Pullback
         total += 1
-        if analysis["pullback"].get("pullback_detected", False):
+        if ev.get("pullback_valid", False):
             score += 1
-
+        
         # FVG or OB
         total += 1
-        if analysis["fair_value_gaps"]["bullish"].get("fvg_detected", False) or \
-           analysis["fair_value_gaps"]["bearish"].get("fvg_detected", False) or \
-           analysis["order_blocks"]["bullish"].get("ob_detected", False) or \
-           analysis["order_blocks"]["bearish"].get("ob_detected", False):
+        if ev.get("fvg_or_ob_confluence", False):
             score += 1
-
-        # CHoCH
-        total += 1
-        if analysis["choch"]["bullish"].get("bullish_choch", False) or \
-           analysis["choch"]["bearish"].get("bearish_choch", False):
-            score += 1
-
+        
         return score / total if total > 0 else 0.0
